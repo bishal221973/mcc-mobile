@@ -1,13 +1,14 @@
 import { StyleSheet, Text, View, Image, TouchableOpacity, Alert } from 'react-native'
-import React from 'react'
+import React, { useState } from 'react'
 import Ionicons from 'react-native-vector-icons/Ionicons';
 import { useNavigation } from '@react-navigation/native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-
+import api from '../services/axios';
 const AccountInfo = ({ customer }) => {
 
     const navigation = useNavigation();
 
+    const [loggingOut, setLoggingOut] = useState(false);
     const handleLogout = () => {
         Alert.alert(
             'Logout',
@@ -30,16 +31,14 @@ const AccountInfo = ({ customer }) => {
 
     const logout = async () => {
         try {
-            // Prevent multiple logout requests
             if (loggingOut) {
                 return;
             }
 
             setLoggingOut(true);
 
-            // Try to logout from Bagisto/API
             try {
-                await axios.post('/customer/logout');
+                await api.post('/customer/logout');
             } catch (apiError) {
                 console.log(
                     'Logout API error:',
@@ -54,10 +53,8 @@ const AccountInfo = ({ customer }) => {
                     ),
                 );
 
-                // Continue logout locally even if API fails
             }
 
-            // Always clear local authentication data
             await AsyncStorage.multiRemove([
                 'token',
                 'customer',
@@ -69,7 +66,6 @@ const AccountInfo = ({ customer }) => {
                 text2: 'You have been logged out successfully.',
             });
 
-            // Reset navigation
             navigation.reset({
                 index: 0,
                 routes: [
@@ -201,7 +197,7 @@ const styles = StyleSheet.create({
     editText: {
         color: '#fff',
         fontWeight: '600',
-        fontSize:12
+        fontSize: 12
     },
 
     logoutBtn: {

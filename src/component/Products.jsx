@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import {
     View,
     Text,
@@ -6,318 +6,415 @@ import {
     FlatList,
     Image,
     TouchableOpacity,
-    Alert,
+    Pressable,
     ActivityIndicator,
-    Dimensions
+    Dimensions,
+    Alert,
 } from 'react-native';
+
 import Ionicons from 'react-native-vector-icons/Ionicons';
-import axios from "../services/axios"
-import { useNavigation } from '@react-navigation/native';
+import { useNavigation, useFocusEffect } from '@react-navigation/native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import CartService from "../services/cart"
 import Toast from 'react-native-toast-message';
-import AuthService from '../services/AuthService';
-// import CartService from '../servicesC';
+
+import axios from '../services/axios';
+import CartService from '../services/cart';
 import CartEvents from '../services/CartEvents';
 
-
 const PRIMARY = '#0C3F80';
+const PRIMARY_LIGHT = '#E8F0FB';
+const TEXT_DARK = '#111827';
+const TEXT_MUTED = '#6B7280';
+const DANGER = '#DC2626';
+
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
+
 const CARD_GAP = 12;
 const HORIZONTAL_PADDING = 15;
-
-const CARD_WIDTH =
-    (SCREEN_WIDTH - HORIZONTAL_PADDING * 2 - CARD_GAP) / 2;
+const CARD_WIDTH = (SCREEN_WIDTH - HORIZONTAL_PADDING * 2 - CARD_GAP) / 2;
 
 const Products = ({ title, filters }) => {
-
     const navigation = useNavigation();
-    const [quantity, setQuantity] = useState(1);
-    const [addingProductId, setAddingProductId] = useState(null);
 
     const [products, setProducts] = useState([]);
-    const [products1, setProducts1] = useState([]);
-    const fetchProducts = async () => {
+
+    // { [productId]: { itemId, quantity } }  -> built from the server cart
+    const [cartMap, setCartMap] = useState({});
+    const [updatingProductId, setUpdatingProductId] = useState(null);
+    const [loading, setLoading] = useState(true);
+    const [error, setError] = useState(false);
+
+    // ---------------------------------------------------------------
+    // Data
+    // ---------------------------------------------------------------
+    const fetchProducts = useCallback(async () => {
         try {
-            const res = await axios.get("/products", {
-                params: {
-                    category_id: filters.category_id,
-                },
+            setLoading(true);
+            setError(false);
+
+            const res = await axios.get('/products', {
+                params: { category_id: filters?.category_id },
             });
 
-            // Alert.alert("success", "Saed");
-
-            console.log("///////////////////////")
-            // console.log(res.data?.data)
-            console.log("///////////////////////")
-
-            setProducts(res.data.data);
-            setProducts1(res.data.data);
-
-
-
+            setProducts(res.data?.data || []);
         } catch (err) {
-            console.log(err);
+            console.log('Fetch products error:', err?.response?.data || err);
+            setError(true);
+        } finally {
+            setLoading(false);
         }
-    };
+    }, [filters?.category_id]);
 
     useEffect(() => {
-        fetchProducts()
-    }, [])
-
-
-    const addToWishlist = async (productId) => {
-        const response = await axios.post(`/customer/wishlist/${productId}`);
         fetchProducts();
-        Alert.alert('success', "Saved")
-    }
+    }, [fetchProducts]);
+
+    // Load the server cart and map product -> { cart item id, quantity }
+    const syncCart = useCallback(async () => {
+        try {
+            const token = await AsyncStorage.getItem('token');
+
+            if (!token) {
+                setCartMap({});
+                return;
+            }
+
+            const cart = await CartService.getServerCart();
+            const map = {};
+
+            (cart?.items || []).forEach((cartItem) => {
+                const productId =
+                    cartItem?.product_id ??
+                    cartItem?.product?.product_id ??
+                    cartItem?.product?.id;
+
+                if (productId != null) {
+                    map[productId] = {
+                        itemId: cartItem.id,
+                        quantity: Number(cartItem.quantity) || 0,
+                    };
+                }
+            });
+
+            setCartMap(map);
+        } catch (err) {
+            console.log('Sync cart error:', err?.response?.data || err);
+        }
+    }, []);
+
+    // Re-sync every time the screen is focused (e.g. coming back from Cart)
+    useFocusEffect(
+        useCallback(() => {
+            syncCart();
+        }, [syncCart])
+    );
+
+    // ---------------------------------------------------------------
+    // Cart actions (same endpoints as the Cart screen)
+    // ---------------------------------------------------------------
+    const showError = (message) =>
+        Toast.show({ type: 'error', text1: 'Failed', text2: message });
 
     const handleAddToCart = async (product) => {
-        // Prevent duplicate clicks
-        const valid = await AsyncStorage.getItem('token');
-        if (!valid) {
-            await CartService.addToLocalCart(
-                {
-                    product: product,
-                },
-                quantity
-            );
-            navigation.replace('Login');
-            return;
-        }
-
-        if (addingProductId === product.id) {
-            return;
-        }
+        if (updatingProductId === product.id) return;
 
         try {
+            const token = await AsyncStorage.getItem('token');
 
-            setAddingProductId(product.id);
+            if (!token) {
+                await CartService.addToLocalCart({ product }, 1);
+                navigation.navigate('Login');
+                return;
+            }
 
-            const pId = product.id;
+            setUpdatingProductId(product.id);
 
             await CartService.addServerItem(
-                {
-                    product_id: pId.toString(),
-                },
-                quantity
+                { product_id: product.id.toString() },
+                1
             );
+
+            await syncCart();
+
             Toast.show({
                 type: 'success',
                 text1: 'Added to Cart',
-                text2: 'Product has been added to your cart 🛒',
+                text2: `${product.name} has been added.`,
             });
-
-
 
             CartEvents.emit([]);
-
-        } catch (error) {
-            console.log(
-                'Add to cart error:',
-                error?.response?.data || error
+        } catch (err) {
+            console.log('Add to cart error:', err?.response?.data || err);
+            showError(
+                err?.response?.data?.message || 'Unable to add product to cart.'
             );
-
-            Toast.show({
-                type: 'error',
-                text1: 'Failed',
-                text2: 'Unable to add product to cart.',
-            });
-
         } finally {
-            setAddingProductId(null);
+            setUpdatingProductId(null);
         }
     };
 
-    const renderProduct = ({ item }) => {
-        const isAdding = addingProductId === item.id;
+    const updateQty = async (product, newQty) => {
+        const entry = cartMap[product.id];
+        if (!entry || updatingProductId === product.id) return;
 
-        return (
-            <TouchableOpacity
-                style={styles.card}
-                activeOpacity={0.8}
-                onPress={() =>
-                    navigation.navigate('ProductShow', {
-                        id: item.id,
-                    })
-                }
-            >
-                <Image
-                    source={{
-                        uri: item?.images?.[0]?.url,
-                    }}
-                    style={styles.image}
-                />
-                {/* item.in_stock */}
-                {!item?.in_stock && (
-                    <View
-                        style={{
-                            backgroundColor: 'red',
-                            position: 'absolute',
-                            top: 10,
-                            right: 10,
-                            paddingHorizontal: 10,
-                            paddingVertical: 2,
-                            borderRadius: 6,
-                            zIndex: 10,
-                        }}
-                    >
-                        <Text style={{ color: '#fff', fontWeight: '600', fontSize: 10 }}>
-                            Out of Stock
-                        </Text>
-                    </View>
-                )}
-                <View style={{ paddingHorizontal: 10 }}>
-                    <Text
-                        style={styles.name}
-                        numberOfLines={2}
-                    >
-                        {item.name}
-                    </Text>
+        try {
+            setUpdatingProductId(product.id);
 
-                    <View style={styles.priceRow}>
-                        <Text style={styles.price}>
-                            {item.formatted_price}
-                        </Text>
+            await axios.put('/customer/cart/update', {
+                qty: { [entry.itemId]: newQty },
+            });
 
+            await syncCart();
+            CartEvents.emit([]);
+        } catch (err) {
+            console.log('Update qty error:', err?.response?.data || err);
+            showError(
+                err?.response?.data?.message || 'Unable to update quantity.'
+            );
+        } finally {
+            setUpdatingProductId(null);
+        }
+    };
 
-                    </View>
-                </View>
+    const increaseCartQty = (product) => {
+        const entry = cartMap[product.id];
+        if (!entry) return;
+        updateQty(product, entry.quantity + 1);
+    };
 
-                {/* Add to Cart */}
-                {/* <Text>{JSON.stringify(item.in_stock)}</Text>
-                <TouchableOpacity
-                    style={[
-                        styles.cartButton,
-                        isAdding && styles.cartButtonLoading,
-                    ]}
-                    onPress={() => handleAddToCart(item)}
-                    disabled={isAdding}
-                    activeOpacity={0.8}
-                >
-                    {isAdding ? (
-                        <>
-                            <ActivityIndicator
-                                size="small"
-                                color="#fff"
-                            />
+    const removeFromCart = (product) => {
+        const entry = cartMap[product.id];
+        if (!entry) return;
 
-                            <Text style={styles.cartText}>
-                                Adding...
-                            </Text>
-                        </>
-                    ) : (
-                        <>
-                            <Ionicons
-                                name="cart-outline"
-                                size={18}
-                                color="#fff"
-                            />
+        Alert.alert(
+            'Remove Item',
+            'Are you sure you want to remove this item from your cart?',
+            [
+                { text: 'Cancel', style: 'cancel' },
+                {
+                    text: 'Remove',
+                    style: 'destructive',
+                    onPress: async () => {
+                        try {
+                            setUpdatingProductId(product.id);
 
-                            <Text style={styles.cartText}>
-                                Add
-                            </Text>
-                        </>
-                    )}
-                </TouchableOpacity> */}
-                <TouchableOpacity
-                    style={[
-                        styles.cartButton,
-                        (!item.in_stock || isAdding) && styles.cartButtonDisabled,
-                    ]}
-                    onPress={() => handleAddToCart(item)}
-                    disabled={!item.in_stock || isAdding}
-                    activeOpacity={0.8}
-                >
-                    {isAdding ? (
-                        <>
-                            <ActivityIndicator size="small" color="#fff" />
-                            <Text style={styles.cartText}>Adding...</Text>
-                        </>
-                    ) : (
-                        <>
-                            <Ionicons
-                                name="cart-outline"
-                                size={18}
-                                color="#fff"
-                            />
-                            <Text style={styles.cartText}>
-                                {item.in_stock ? "Add" : "Out of Stock"}
-                            </Text>
-                        </>
-                    )}
-                </TouchableOpacity>
+                            await axios.delete(
+                                `/customer/cart/remove/${entry.itemId}`
+                            );
 
-            </TouchableOpacity>
+                            Toast.show({
+                                type: 'success',
+                                text1: 'Item Removed',
+                                text2: 'Item has been removed from your cart.',
+                            });
+
+                            await syncCart();
+                            CartEvents.emit([]);
+                        } catch (err) {
+                            console.log(
+                                'Remove cart item error:',
+                                err?.response?.data || err
+                            );
+                            showError(
+                                err?.response?.data?.message ||
+                                    'Unable to remove item from cart.'
+                            );
+                        } finally {
+                            setUpdatingProductId(null);
+                        }
+                    },
+                },
+            ]
         );
     };
-    const renderProduct1 = ({ item }) => (
-        <TouchableOpacity style={styles.card} activeOpacity={0.8} onPress={() => navigation.navigate('ProductShow', {
-            id: item.id
-        })}>
 
-            <Image source={{ uri: item?.images[0]?.url }} style={styles.image} />
+    const decreaseCartQty = (product) => {
+        const entry = cartMap[product.id];
+        if (!entry) return;
 
-            {/* Product Name */}
-            <View style={{ paddingHorizontal: 10 }}>
-                <Text style={styles.name} numberOfLines={2}>
-                    {item.name}
-                </Text>
+        if (entry.quantity <= 1) {
+            removeFromCart(product); // quantity would hit 0 -> remove
+            return;
+        }
 
+        updateQty(product, entry.quantity - 1);
+    };
 
+    // ---------------------------------------------------------------
+    // UI pieces
+    // ---------------------------------------------------------------
+    const renderCartButton = (item) => {
+        const quantity = cartMap[item.id]?.quantity || 0;
+        const isUpdating = updatingProductId === item.id;
+        const inStock = !!item.in_stock;
 
-                {/* Price */}
-                <View style={styles.priceRow}>
-                    <Text style={styles.price}>{item.formatted_price}</Text>
-                    <Text style={styles.oldPrice}>Rs. 1000</Text>
-                </View>
-            </View>
-
-            {/* Add to Cart */}
-            {/* <TouchableOpacity style={styles.cartButton} onPress={() => handleAddToCart(item)}>
-                <Ionicons name="cart-outline" size={18} color="#fff" />
-                <Text style={styles.cartText}>Add</Text>
-            </TouchableOpacity> */}
-            <TouchableOpacity
-                style={[
-                    styles.cartButton,
-                    isAdding && styles.cartButtonLoading,
-                ]}
-                onPress={() => handleAddToCart(item)}
-                disabled={isAdding}
-                activeOpacity={0.8}
-            >
-                {isAdding ? (
-                    <>
-                        <ActivityIndicator
-                            size="small"
-                            color="#fff"
-                        />
-
-                        <Text style={styles.cartText}>
-                            Adding...
-                        </Text>
-                    </>
-                ) : (
-                    <>
+        // Quantity stepper
+        if (quantity > 0) {
+            return (
+                <View style={styles.stepper}>
+                    <TouchableOpacity
+                        style={styles.stepperButton}
+                        onPress={() => decreaseCartQty(item)}
+                        disabled={isUpdating}
+                        activeOpacity={0.7}
+                        hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+                    >
                         <Ionicons
-                            name="cart-outline"
+                            name={quantity === 1 ? 'trash-outline' : 'remove'}
                             size={18}
                             color="#fff"
                         />
+                    </TouchableOpacity>
 
-                        <Text style={styles.cartText}>
-                            Add
+                    <View style={styles.stepperValue}>
+                        {isUpdating ? (
+                            <ActivityIndicator size="small" color={PRIMARY} />
+                        ) : (
+                            <Text style={styles.stepperText}>{quantity}</Text>
+                        )}
+                    </View>
+
+                    <TouchableOpacity
+                        style={styles.stepperButton}
+                        onPress={() => increaseCartQty(item)}
+                        disabled={isUpdating || !inStock}
+                        activeOpacity={0.7}
+                        hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+                    >
+                        <Ionicons name="add" size={18} color="#fff" />
+                    </TouchableOpacity>
+                </View>
+            );
+        }
+
+        // Add to cart button
+        return (
+            <TouchableOpacity
+                style={[styles.addButton, !inStock && styles.addButtonDisabled]}
+                onPress={() => handleAddToCart(item)}
+                disabled={!inStock || isUpdating}
+                activeOpacity={0.8}
+            >
+                {isUpdating ? (
+                    <ActivityIndicator size="small" color="#fff" />
+                ) : (
+                    <>
+                        <Ionicons
+                            name={inStock ? 'cart-outline' : 'close-circle-outline'}
+                            size={18}
+                            color={inStock ? '#fff' : TEXT_MUTED}
+                        />
+                        <Text
+                            style={[
+                                styles.addButtonText,
+                                !inStock && styles.addButtonTextDisabled,
+                            ]}
+                        >
+                            {inStock ? 'Add to Cart' : 'Out of Stock'}
                         </Text>
                     </>
                 )}
             </TouchableOpacity>
-        </TouchableOpacity>
+        );
+    };
+
+    const renderProduct = ({ item }) => {
+        const inStock = !!item.in_stock;
+
+        return (
+            <Pressable
+                style={({ pressed }) => [
+                    styles.card,
+                    pressed && styles.cardPressed,
+                ]}
+                onPress={() =>
+                    navigation.navigate('ProductShow', { id: item.id })
+                }
+            >
+                {/* Image */}
+                <View style={styles.imageWrapper}>
+                    <Image
+                        source={
+                            item?.images?.[0]?.url
+                                ? { uri: item.images[0].url }
+                                : require('./../../assets/images/user.png')
+                        }
+                        style={[styles.image, !inStock && styles.imageDimmed]}
+                        resizeMode="contain"
+                    />
+
+                    {!inStock && (
+                        <View style={styles.stockBadge}>
+                            <Text style={styles.stockText}>Out of Stock</Text>
+                        </View>
+                    )}
+                </View>
+
+                {/* Info */}
+                <View style={styles.productInfo}>
+                    <Text style={styles.name} numberOfLines={2}>
+                        {item.name}
+                    </Text>
+
+                    <Text style={styles.price}>{item.formatted_price}</Text>
+                </View>
+
+                {/* Cart controls */}
+                <View style={styles.actionWrapper}>{renderCartButton(item)}</View>
+            </Pressable>
+        );
+    };
+
+    const renderSkeleton = () => (
+        <View style={styles.skeletonRow}>
+            {[0, 1].map((i) => (
+                <View key={i} style={styles.skeletonCard}>
+                    <View style={styles.skeletonImage} />
+                    <View style={styles.skeletonLine} />
+                    <View style={[styles.skeletonLine, { width: '50%' }]} />
+                    <View style={styles.skeletonButton} />
+                </View>
+            ))}
+        </View>
     );
 
+    const renderEmpty = () => {
+        if (error) {
+            return (
+                <View style={styles.stateBox}>
+                    <Ionicons
+                        name="cloud-offline-outline"
+                        size={32}
+                        color={TEXT_MUTED}
+                    />
+                    <Text style={styles.stateText}>
+                        Couldn't load products.
+                    </Text>
+                    <TouchableOpacity
+                        style={styles.retryButton}
+                        onPress={fetchProducts}
+                        activeOpacity={0.8}
+                    >
+                        <Ionicons name="refresh" size={16} color="#fff" />
+                        <Text style={styles.retryText}>Try again</Text>
+                    </TouchableOpacity>
+                </View>
+            );
+        }
+
+        return (
+            <View style={styles.stateBox}>
+                <Ionicons name="basket-outline" size={32} color={TEXT_MUTED} />
+                <Text style={styles.stateText}>No products found.</Text>
+            </View>
+        );
+    };
+
+    // ---------------------------------------------------------------
+    // Render
+    // ---------------------------------------------------------------
     return (
         <View style={styles.container}>
-            {/* <Text>{JSON.stringify(products1)}</Text> */}
             <View style={styles.headingRow}>
                 <Text
                     style={styles.heading}
@@ -327,23 +424,36 @@ const Products = ({ title, filters }) => {
                     {title}
                 </Text>
 
-                <TouchableOpacity onPress={() => {
-                    navigation.navigate('AllProduct', {
-                        categoryId: filters.category_id
-                    })
-                }}>
+                <TouchableOpacity
+                    style={styles.viewAllButton}
+                    onPress={() =>
+                        navigation.navigate('AllProduct', {
+                            categoryId: filters?.category_id,
+                        })
+                    }
+                    activeOpacity={0.7}
+                >
                     <Text style={styles.viewAll}>View All</Text>
+                    <Ionicons name="chevron-forward" size={14} color={PRIMARY} />
                 </TouchableOpacity>
             </View>
 
-            <FlatList
-                data={products}
-                renderItem={renderProduct}
-                keyExtractor={(item) => item.id}
-                horizontal
-                showsHorizontalScrollIndicator={false}
-                contentContainerStyle={styles.list}
-            />
+            {loading ? (
+                renderSkeleton()
+            ) : (
+                <FlatList
+                    data={products}
+                    renderItem={renderProduct}
+                    keyExtractor={(item) => item.id.toString()}
+                    extraData={[cartMap, updatingProductId]}
+                    horizontal
+                    showsHorizontalScrollIndicator={false}
+                    snapToInterval={CARD_WIDTH + CARD_GAP}
+                    decelerationRate="fast"
+                    contentContainerStyle={styles.list}
+                    ListEmptyComponent={renderEmpty}
+                />
+            )}
         </View>
     );
 };
@@ -351,150 +461,248 @@ const Products = ({ title, filters }) => {
 export default Products;
 
 const styles = StyleSheet.create({
-    cartButtonDisabled: {
-        opacity: 0.7,
-    },
-
     container: {
         marginTop: 20,
     },
 
+    // Header
     headingRow: {
         flexDirection: 'row',
         justifyContent: 'space-between',
         alignItems: 'center',
-        paddingHorizontal: 15,
-        marginBottom: 15,
+        paddingHorizontal: HORIZONTAL_PADDING,
+        marginBottom: 14,
     },
 
     heading: {
+        flex: 1,
         fontSize: 18,
         fontWeight: '700',
-        color: '#111827',
-        width: '85%'
+        color: TEXT_DARK,
+        marginRight: 10,
+    },
+
+    viewAllButton: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        backgroundColor: PRIMARY_LIGHT,
+        paddingHorizontal: 12,
+        paddingVertical: 6,
+        borderRadius: 20,
     },
 
     viewAll: {
         color: PRIMARY,
         fontWeight: '600',
+        fontSize: 13,
+        marginRight: 2,
     },
 
     list: {
-        // paddingHorizontal: 15,
+        paddingHorizontal: HORIZONTAL_PADDING,
         paddingBottom: 15,
     },
 
+    // Card
     card: {
         width: CARD_WIDTH,
         backgroundColor: '#fff',
-        borderRadius: 12,
         marginRight: CARD_GAP,
-        // padding: 10,
-        elevation: 4,
-        shadowColor: '#000',
-        shadowOpacity: 0.08,
-        shadowRadius: 5,
-        shadowOffset: {
-            width: 0,
-            height: 2,
-        },
-        borderRadius: 20,
-        overflow: 'hidden'
-    },
-
-    discountBadge: {
-        position: 'absolute',
-        top: 10,
-        left: 10,
-        backgroundColor: '#EF4444',
-        paddingHorizontal: 8,
-        paddingVertical: 3,
-        borderRadius: 5,
-        zIndex: 1,
-    },
-
-    discountText: {
-        color: '#fff',
-        fontSize: 10,
-        fontWeight: '700',
-    },
-
-    favorite: {
-        position: 'absolute',
-        top: 10,
-        right: 10,
-        zIndex: 1,
-        backgroundColor: '#0C3F8099',
-        elevation: 10,
-        height: 30,
-        width: 30,
+        borderRadius: 18,
         borderWidth: 1,
-        borderColor: '#fff',
-        borderRadius: 10,
-        flexDirection: 'row',
-        justifyContent: 'center',
-        alignItems: 'center'
+        borderColor: '#EEF0F3',
+        elevation: 3,
+        shadowColor: '#000',
+        shadowOpacity: 0.07,
+        shadowRadius: 6,
+        shadowOffset: { width: 0, height: 2 },
+        overflow: 'hidden',
+    },
+
+    cardPressed: {
+        opacity: 0.92,
+        transform: [{ scale: 0.99 }],
+    },
+
+    imageWrapper: {
+        backgroundColor: '#F7F8FA',
+        padding: 10,
     },
 
     image: {
         width: '100%',
-        height: 150,
-        resizeMode: 'contain',
-        marginTop: 0,
+        height: 130,
+    },
+
+    imageDimmed: {
+        opacity: 0.45,
+    },
+
+    stockBadge: {
+        position: 'absolute',
+        top: 8,
+        left: 8,
+        backgroundColor: DANGER,
+        paddingHorizontal: 8,
+        paddingVertical: 3,
+        borderRadius: 6,
+    },
+
+    stockText: {
+        color: '#fff',
+        fontWeight: '700',
+        fontSize: 10,
+    },
+
+    // Info
+    productInfo: {
+        paddingHorizontal: 12,
+        paddingTop: 10,
     },
 
     name: {
         fontSize: 13,
         fontWeight: '600',
         color: '#374151',
-        marginTop: 10,
-    },
-
-    ratingRow: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        marginTop: 5,
-    },
-
-    rating: {
-        marginLeft: 5,
-        fontWeight: '600',
-        color: '#555',
-    },
-
-    priceRow: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        marginTop: 8,
+        minHeight: 36,
+        lineHeight: 18,
     },
 
     price: {
-        fontSize: 14,
-        fontWeight: '700',
+        fontSize: 15,
+        fontWeight: '800',
         color: PRIMARY,
-        marginBottom: 10,
+        marginTop: 6,
     },
 
-    oldPrice: {
-        marginLeft: 8,
-        fontSize: 13,
-        color: '#999',
-        textDecorationLine: 'line-through',
+    // Cart controls
+    actionWrapper: {
+        paddingHorizontal: 10,
+        paddingTop: 10,
+        paddingBottom: 12,
     },
 
-    cartButton: {
-        marginTop: 'auto',
+    addButton: {
+        height: 40,
+        borderRadius: 12,
         backgroundColor: PRIMARY,
-        borderRadius: 8,
-        paddingVertical: 9,
         flexDirection: 'row',
         justifyContent: 'center',
         alignItems: 'center',
     },
 
-    cartText: {
+    addButtonDisabled: {
+        backgroundColor: '#E5E7EB',
+    },
+
+    addButtonText: {
         color: '#fff',
         marginLeft: 6,
         fontWeight: '700',
+        fontSize: 13,
+    },
+
+    addButtonTextDisabled: {
+        color: TEXT_MUTED,
+    },
+
+    stepper: {
+        height: 40,
+        borderRadius: 12,
+        backgroundColor: PRIMARY,
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        overflow: 'hidden',
+    },
+
+    stepperButton: {
+        width: 42,
+        height: '100%',
+        justifyContent: 'center',
+        alignItems: 'center',
+    },
+
+    stepperValue: {
+        flex: 1,
+        height: 32,
+        marginVertical: 4,
+        borderRadius: 8,
+        backgroundColor: '#fff',
+        justifyContent: 'center',
+        alignItems: 'center',
+    },
+
+    stepperText: {
+        fontSize: 15,
+        fontWeight: '800',
+        color: PRIMARY,
+    },
+
+    // Loading skeleton
+    skeletonRow: {
+        flexDirection: 'row',
+        paddingHorizontal: HORIZONTAL_PADDING,
+    },
+
+    skeletonCard: {
+        width: CARD_WIDTH,
+        marginRight: CARD_GAP,
+        backgroundColor: '#fff',
+        borderRadius: 18,
+        padding: 10,
+        borderWidth: 1,
+        borderColor: '#EEF0F3',
+    },
+
+    skeletonImage: {
+        height: 130,
+        borderRadius: 12,
+        backgroundColor: '#F1F3F5',
+        marginBottom: 12,
+    },
+
+    skeletonLine: {
+        height: 12,
+        width: '90%',
+        borderRadius: 6,
+        backgroundColor: '#F1F3F5',
+        marginBottom: 8,
+    },
+
+    skeletonButton: {
+        height: 40,
+        borderRadius: 12,
+        backgroundColor: '#F1F3F5',
+        marginTop: 6,
+    },
+
+    // Empty / error
+    stateBox: {
+        width: SCREEN_WIDTH - HORIZONTAL_PADDING * 2,
+        alignItems: 'center',
+        paddingVertical: 30,
+    },
+
+    stateText: {
+        marginTop: 8,
+        color: TEXT_MUTED,
+        fontSize: 14,
+    },
+
+    retryButton: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        backgroundColor: PRIMARY,
+        paddingHorizontal: 16,
+        paddingVertical: 9,
+        borderRadius: 10,
+        marginTop: 12,
+    },
+
+    retryText: {
+        color: '#fff',
+        fontWeight: '600',
+        marginLeft: 6,
     },
 });

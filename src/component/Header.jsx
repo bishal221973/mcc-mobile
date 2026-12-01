@@ -23,7 +23,7 @@ const Header = () => {
         <Text style={styles.headerTitle}>MCC</Text>
       </View>
 
-      <TouchableOpacity>
+      <TouchableOpacity onPress={() => navigation.navigate("Notification")}>
         <Ionicons name="notifications-outline" size={26} color="#fff" />
       </TouchableOpacity>
     </View>

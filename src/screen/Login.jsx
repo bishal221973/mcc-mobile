@@ -115,7 +115,7 @@ const Login = ({ navigation }) => {
           </View>
 
           {/* Forgot Password Link */}
-          <TouchableOpacity style={styles.forgotButton} >
+          <TouchableOpacity style={styles.forgotButton} onPress={() => navigation.push('ForgetPassword')}>
             <Text style={styles.forgotText}>Forgot Password?</Text>
           </TouchableOpacity>
         </View>

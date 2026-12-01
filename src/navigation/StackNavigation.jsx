@@ -16,6 +16,7 @@ import AllProduct from '../screen/auth/AllProduct';
 import Checkout from '../screen/auth/Checkout';
 import OrderShow from '../screen/auth/OrderShow';
 
+import ForgetPassword from '../screen/ForgetPassword';
 import {
   getMessaging,
   onNotificationOpenedApp,
@@ -224,6 +225,11 @@ const StackNavigation = () => {
         <Stack.Screen
           name="Signup"
           component={Signup}
+        />
+
+        <Stack.Screen
+          name="ForgetPassword"
+          component={ForgetPassword}
         />
 
         {/* DRAWER */}

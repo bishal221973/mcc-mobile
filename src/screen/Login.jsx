@@ -1,20 +1,23 @@
 import { StyleSheet, Text, View, TextInput, TouchableOpacity, Alert, Image, KeyboardAvoidingView, Platform, ScrollView } from 'react-native'
 import React, { useState } from 'react'
+import Ionicons from 'react-native-vector-icons/Ionicons';
 import axios from "../services/axios"
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import CartService from "../services/cart"
+
 const Login = ({ navigation }) => {
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
 
   const syncCartItem = async () => {
     try {
-      // Alert.alert('asd','asd')
       const cart = await CartService.syncCart();
     } catch (error) {
       console.log('Load cart error:', error);
     }
   };
+
   const handleLogin = async () => {
     try {
       const response = await axios.post('/customer/login', {
@@ -35,7 +38,6 @@ const Login = ({ navigation }) => {
         index: 0,
         routes: [{ name: 'Drawer' }], // Replace with your home screen name
       });
-
 
     } catch (error) {
       console.log(error.response?.data);
@@ -82,15 +84,34 @@ const Login = ({ navigation }) => {
 
           <View style={styles.inputContainer}>
             <Text style={styles.inputLabel}>Password</Text>
-            <TextInput
-              style={styles.input}
-              placeholder="Enter your password"
-              placeholderTextColor="rgba(255, 255, 255, 0.5)"
-              value={password}
-              onChangeText={setPassword}
-              secureTextEntry // Hides password characters
-              autoCapitalize="none"
-            />
+
+            <View style={styles.passwordWrapper}>
+              <TextInput
+                style={styles.passwordInput}
+                placeholder="Enter your password"
+                placeholderTextColor="rgba(255, 255, 255, 0.5)"
+                value={password}
+                onChangeText={setPassword}
+                secureTextEntry={!showPassword} // Toggles password visibility
+                autoCapitalize="none"
+                autoCorrect={false}
+              />
+
+              <TouchableOpacity
+                style={styles.eyeButton}
+                onPress={() => setShowPassword((prev) => !prev)}
+                activeOpacity={0.7}
+                hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+                accessibilityRole="button"
+                accessibilityLabel={showPassword ? 'Hide password' : 'Show password'}
+              >
+                <Ionicons
+                  name={showPassword ? 'eye-off-outline' : 'eye-outline'}
+                  size={22}
+                  color="rgba(255, 255, 255, 0.8)"
+                />
+              </TouchableOpacity>
+            </View>
           </View>
 
           {/* Forgot Password Link */}
@@ -178,6 +199,29 @@ const styles = StyleSheet.create({
     color: '#fff',
     fontSize: 16,
     backgroundColor: 'rgba(255, 255, 255, 0.1)', // Subtle white overlay tint
+  },
+  passwordWrapper: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    width: '100%',
+    height: 50,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.3)',
+    borderRadius: 8,
+    backgroundColor: 'rgba(255, 255, 255, 0.1)',
+  },
+  passwordInput: {
+    flex: 1,
+    height: '100%',
+    paddingHorizontal: 16,
+    color: '#fff',
+    fontSize: 16,
+  },
+  eyeButton: {
+    paddingHorizontal: 14,
+    height: '100%',
+    justifyContent: 'center',
+    alignItems: 'center',
   },
   forgotButton: {
     alignSelf: 'flex-end',

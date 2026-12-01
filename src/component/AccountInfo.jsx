@@ -120,10 +120,9 @@ const AccountInfo = ({ customer }) => {
     return (
         <View style={styles.profileCard}>
             <Image
-                source={{
-                    uri: 'https://i.pravatar.cc/150?img=12',
-                }}
+                source={require('./../../assets/images/user.png')}
                 style={styles.avatar}
+                resizeMode="cover"
             />
 
             <View style={{ flex: 1 }}>

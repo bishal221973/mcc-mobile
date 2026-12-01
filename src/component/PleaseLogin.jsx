@@ -54,7 +54,7 @@ const PleaseLogin = () => {
                 style={styles.registerButton}
                 activeOpacity={0.8}
                 onPress={() => {
-                    navigation.navigate('Register');
+                    navigation.push('Signup');
                 }}
             >
                 <Text style={styles.registerText}>

@@ -388,10 +388,7 @@ const Checkout = ({ navigation }) => {
             console.log("Please select payment Mode")
         }
 
-        console.log(selectedPayment)
-
-        return;
-
+       
         
         try {
             if (!selectedAddress || !shippingAddress) {

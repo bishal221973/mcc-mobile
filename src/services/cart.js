@@ -54,9 +54,7 @@ class CartService {
 
             return res.data.data;
         } catch (error) {
-            // console.log("////////////////////////////////////////////")
-            // console.log(error)
-            // console.log("/////////////////////////////////////")
+            
         }
     }
 
@@ -82,25 +80,7 @@ class CartService {
         }
     }
 
-    // async syncCart() {
-
-    //     const localCart = await this.getLocalCart();
-
-    //     // if (!localCart.length) return;
-    //     for (const item of localCart) {
-    //         try {
-    //             // Alert.alert(item?.product?.id.toString());
-    //             console.log("/////////////////////////////////////")
-    //             console.log(item)
-    //             console.log("/////////////////////////////////////")
-    //             await this.addServerItem(item?.product?.id, item.quantity);
-    //         } catch (e) {
-    //             console.log('Sync failed', item.product_id);
-    //         }
-    //     }
-    //     this.clearLocalCart();
-
-    // }
+   
 
     async syncCart() {
         const localCart = await this.getLocalCart();

@@ -265,7 +265,7 @@ const Checkout = ({ navigation }) => {
             }
 
             if (defaultMethod) {
-                setSelectedPayment(defaultMethod);
+                setSelectedPayment('cashondelivery');
             }
         } catch (error) {
             console.log(error.response?.data || error.message);
@@ -384,17 +384,26 @@ const Checkout = ({ navigation }) => {
     const saveAddress = async () => {
         if (placingOrder) return;
 
+        if(!selectedPayment){
+            console.log("Please select payment Mode")
+        }
+
+        console.log(selectedPayment)
+
+        return;
+
+        
         try {
             if (!selectedAddress || !shippingAddress) {
                 Alert.alert('Error', 'Please select address');
                 return;
             }
-
+            
             // Alert.alert(JSON.stringify(selectedShippingMethod === "free_shipping" ? 'free_free' : 'flatrate_flatrate'));
-
+            
             // return;
             setPlacingOrder(true);
-
+            
             const addressPayload = {
                 shipping: {
                     address: shippingAddress.address,
@@ -432,22 +441,13 @@ const Checkout = ({ navigation }) => {
                     method: selectedPayment,
                 },
             };
-
-            console.time('PLACE ORDER');
-
-            // 1. Save address
-            console.time('save-address');
-
+            
+            
             await axios.post(
                 '/customer/checkout/save-address',
                 addressPayload
             );
-
-            console.timeEnd('save-address');
-
-            // 2. Save shipping
-            console.time('save-shipping');
-
+           
             await axios.post(
                 '/customer/checkout/save-shipping',
                 {
@@ -457,11 +457,7 @@ const Checkout = ({ navigation }) => {
                 }
             );
 
-            console.timeEnd('save-shipping');
-
-            // 3. Save payment
-            console.time('save-payment');
-
+           
             await axios.post(
                 '/customer/checkout/save-payment',
                 {

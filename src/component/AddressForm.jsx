@@ -13,6 +13,12 @@ import Ionicons from 'react-native-vector-icons/Ionicons';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-aware-scroll-view';
 import SelectCountry from './SelectCountry';
 import axios from '../services/axios';
+import {
+  getMessaging,
+  registerDeviceForRemoteMessages,
+  getToken,
+  onMessage,
+} from '@react-native-firebase/messaging';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 
@@ -430,15 +436,14 @@ export default function AddressForm({
     // Submit
     // =========================================
 
-    const updateDeviceToken = async () => {
+    const updateDeviceToken = async (token) => {
     try {
       // Get FCM token
      
 
       // Get Bagisto customer auth token
-      const authToken = await AsyncStorage.getItem('token');
-
-      if (!authToken) {
+    
+      if (!token) {
         console.log('Customer auth token not found');
         return;
       }
@@ -446,11 +451,11 @@ export default function AddressForm({
       const response = await axios.post(
         `https://mccnp.com/api/v1/customer/device-token`,
         {
-          device_token: authToken,
+          device_token: token,
         },
         {
           headers: {
-            Authorization: `Bearer ${authToken}`,
+            Authorization: `Bearer ${token}`,
             Accept: 'application/json',
             'Content-Type': 'application/json',
           },
@@ -467,6 +472,24 @@ export default function AddressForm({
       );
     }
   };
+  const requestToken = async () => {
+      try {
+        const messaging = getMessaging();
+  
+        await registerDeviceForRemoteMessages(messaging);
+  
+        const token = await getToken(messaging);
+  
+        console.log('FCM TOKEN:', token);
+  
+        updateDeviceToken(token)
+        // Send token to your Laravel backend here
+        // await axios.post('/save-fcm-token', { token });
+  
+      } catch (error) {
+        console.log('FCM Token Error:', error);
+      }
+    };
     const handleSubmit = async () => {
         if (submittingRef.current) {
             return;
@@ -474,7 +497,7 @@ export default function AddressForm({
 
         //  const authToken = await AsyncStorage.getItem('token');
 
-         updateDeviceToken();
+         await requestToken();
         //  return;
 
         // 1. Client-side validation

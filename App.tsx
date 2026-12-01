@@ -73,8 +73,7 @@ const App = () => {
 
       const token = await getToken(messaging);
 
-      console.log('FCM TOKEN:', token);
-
+     
       updateDeviceToken(token)
       // Send token to your Laravel backend here
       // await axios.post('/save-fcm-token', { token });
@@ -89,13 +88,11 @@ const App = () => {
     try {
       // Get FCM token
      
-      console.log('FCM Token:', fcmToken1);
-
+    
       // Get Bagisto customer auth token
       const authToken = await AsyncStorage.getItem('token');
 
       if (!authToken) {
-        console.log('Customer auth token not found');
         return;
       }
 
@@ -113,8 +110,7 @@ const App = () => {
         }
       );
 
-      console.log('Device token response:', response.data);
-
+    
     } catch (error) {
       console.log(
         'FCM Token Error:',
@@ -191,10 +187,7 @@ const App = () => {
       messaging,
       async remoteMessage => {
 
-        console.log(
-          'Foreground message:',
-          JSON.stringify(remoteMessage, null, 2)
-        );
+       
 
         await showForegroundNotification(
           remoteMessage

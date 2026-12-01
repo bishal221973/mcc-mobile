@@ -13,6 +13,8 @@ import Ionicons from 'react-native-vector-icons/Ionicons';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-aware-scroll-view';
 import SelectCountry from './SelectCountry';
 import axios from '../services/axios';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+
 
 const PRIMARY = '#0C3F80';
 const PRIMARY_LIGHT = '#EAF1FA';
@@ -428,10 +430,52 @@ export default function AddressForm({
     // Submit
     // =========================================
 
+    const updateDeviceToken = async () => {
+    try {
+      // Get FCM token
+     
+
+      // Get Bagisto customer auth token
+      const authToken = await AsyncStorage.getItem('token');
+
+      if (!authToken) {
+        console.log('Customer auth token not found');
+        return;
+      }
+
+      const response = await axios.post(
+        `https://mccnp.com/api/v1/customer/device-token`,
+        {
+          device_token: authToken,
+        },
+        {
+          headers: {
+            Authorization: `Bearer ${authToken}`,
+            Accept: 'application/json',
+            'Content-Type': 'application/json',
+          },
+        }
+      );
+
+      console.log('Device token response:', response.data);
+
+    } catch (error) {
+      console.log(
+        'FCM Token Error:',
+        error.response?.status,
+        error.response?.data || error.message
+      );
+    }
+  };
     const handleSubmit = async () => {
         if (submittingRef.current) {
             return;
         }
+
+        //  const authToken = await AsyncStorage.getItem('token');
+
+         updateDeviceToken();
+        //  return;
 
         // 1. Client-side validation
         const errors = validate(formData);
@@ -511,13 +555,27 @@ export default function AddressForm({
                 return;
             }
 
-            console.log('Address error:', error?.response?.data || error);
+            // console.log('Address error:', error?.response?.data || error);
 
-            const { message, fields } = parseApiError(error);
+            // const { message, fields } = parseApiError(error);
 
-            setFieldErrors(fields);
-            setBanner({ type: 'error', message });
-            scrollToTop();
+            // setFieldErrors(fields);
+            // setBanner({ type: 'error', message });
+            // scrollToTop();
+            console.group('Address API Error');
+    console.log('Full error:', error);
+    console.log('Error message:', error?.message);
+    console.log('Response:', error?.response);
+    console.log('Response data:', error?.response?.data);
+    console.log('Status:', error?.response?.status);
+    console.log('Request:', error?.request);
+    console.groupEnd();
+
+    const { message, fields } = parseApiError(error);
+
+    setFieldErrors(fields);
+    setBanner({ type: 'error', message });
+    scrollToTop();
         }
 
         // only reached on error
